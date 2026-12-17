@@ -215,6 +215,7 @@ class GitHubREST:
         end_date = end_date or date(year, 12, 31)
         until = f"{end_date.isoformat()}T23:59:59Z"
         commit_node_ids = []
+        daily_commits = {}
 
         for repository in repositories:
             owner, name = repository["nameWithOwner"].split("/", 1)
@@ -250,6 +251,8 @@ class GitHubREST:
                     and commit_date[:10] <= end_date.isoformat()
                 ):
                     commit_node_ids.append(commit["node_id"])
+                    commit_day = commit_date[:10]
+                    daily_commits[commit_day] = daily_commits.get(commit_day, 0) + 1
 
         additions = 0
         deletions = 0
@@ -278,4 +281,8 @@ class GitHubREST:
             "lines_added": additions,
             "lines_removed": deletions,
             "net_lines": additions - deletions,
+            "daily_commits": [
+                {"date": day, "count": count}
+                for day, count in sorted(daily_commits.items())
+            ],
         }

@@ -1,0 +1,65 @@
+name: Update GitHub profile
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-github-profile
+  cancel-in-progress: false
+
+jobs:
+  update-profile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Wrapped generator
+        uses: actions/checkout@v7
+        with:
+          path: source
+
+      - name: Check out profile repository
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/${{ github.repository_owner }}
+          token: ${{ secrets.PROFILE_TOKEN }}
+          path: profile
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r source/requirements.txt
+
+      - name: Generate year-to-date report
+        working-directory: source
+        env:
+          WRAPPED_TOKEN: ${{ secrets.WRAPPED_TOKEN }}
+          WRAPPED_USERNAME: ${{ github.repository_owner }}
+        run: python main.py --output ../build/github-wrapped.md
+
+      - name: Update profile README and assets
+        run: python source/publish_profile.py build/github-wrapped.md profile
+
+      - name: Commit profile update when changed
+        working-directory: profile
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git add README.md github-wrapped.md github-wrapped-*.svg
+          if git diff --cached --quiet; then
+            echo "Profile report is already up to date."
+          else
+            git commit -m "Update GitHub Wrapped profile"
+            git push
+          fi

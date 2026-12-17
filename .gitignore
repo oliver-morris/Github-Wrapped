@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 main.py
 test_wrapped.py
+github-wrapped.md
 
 # C extensions
 *.so
