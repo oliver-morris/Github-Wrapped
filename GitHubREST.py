@@ -1,3 +1,4 @@
+from datetime import date
 from urllib.parse import quote
 
 import requests
@@ -58,12 +59,25 @@ class GitHubREST:
         response.raise_for_status()
         return response.json()
 
-    def get_wrapped_data(self, username: str, year: int) -> dict:
+    def get_wrapped_data(
+        self,
+        username: str,
+        year: int,
+        end_date: date | None = None,
+        previous_end_date: date | None = None,
+    ) -> dict:
         """Fetch yearly contributions and accessible repositories in few requests."""
         query = """
-        query($username: String!, $from: DateTime!, $to: DateTime!, $cursor: String) {
+        query(
+            $username: String!
+            $from: DateTime!
+            $to: DateTime!
+            $previousFrom: DateTime!
+            $previousTo: DateTime!
+            $cursor: String
+        ) {
             user(login: $username) {
-                contributionsCollection(from: $from, to: $to) {
+                current: contributionsCollection(from: $from, to: $to) {
                     contributionCalendar {
                         totalContributions
                         weeks {
@@ -72,6 +86,14 @@ class GitHubREST:
                                 contributionCount
                             }
                         }
+                    }
+                }
+                previous: contributionsCollection(
+                    from: $previousFrom
+                    to: $previousTo
+                ) {
+                    contributionCalendar {
+                        totalContributions
                     }
                 }
             }
@@ -108,11 +130,16 @@ class GitHubREST:
         }
         """
 
+        end_date = end_date or date(year, 12, 31)
+        previous_end_date = previous_end_date or date(year - 1, 12, 31)
         from_date = f"{year}-01-01T00:00:00Z"
-        to_date = f"{year}-12-31T23:59:59Z"
+        to_date = f"{end_date.isoformat()}T23:59:59Z"
+        previous_from_date = f"{year - 1}-01-01T00:00:00Z"
+        previous_to_date = f"{previous_end_date.isoformat()}T23:59:59Z"
         cursor = None
         repositories = []
         contributions = None
+        previous_contributions = None
 
         while True:
             data = self._graphql(
@@ -121,6 +148,8 @@ class GitHubREST:
                     "username": username,
                     "from": from_date,
                     "to": to_date,
+                    "previousFrom": previous_from_date,
+                    "previousTo": previous_to_date,
                     "cursor": cursor,
                 },
             )
@@ -129,9 +158,10 @@ class GitHubREST:
                 raise ValueError(f"GitHub user '{username}' was not found")
 
             if contributions is None:
-                contributions = user["contributionsCollection"][
+                contributions = user["current"]["contributionCalendar"]
+                previous_contributions = user["previous"][
                     "contributionCalendar"
-                ]
+                ]["totalContributions"]
 
             repo_connection = data["viewer"]["repositories"]
             repositories.extend(repo_connection["nodes"])
@@ -168,14 +198,22 @@ class GitHubREST:
 
         return {
             "contributions": contributions["totalContributions"],
+            "previous_contributions": previous_contributions,
             "contribution_calendar": calendar,
             "repositories": repositories,
         }
 
-    def get_lines_changed(self, username: str, repositories: list, year: int) -> dict:
+    def get_lines_changed(
+        self,
+        username: str,
+        repositories: list,
+        year: int,
+        end_date: date | None = None,
+    ) -> dict:
         """Fetch year-filtered commits and retrieve their stats in batches."""
         since = f"{year}-01-01T00:00:00Z"
-        until = f"{year}-12-31T23:59:59Z"
+        end_date = end_date or date(year, 12, 31)
+        until = f"{end_date.isoformat()}T23:59:59Z"
         commit_node_ids = []
 
         for repository in repositories:
@@ -207,7 +245,10 @@ class GitHubREST:
 
             for commit in commits:
                 commit_date = commit["commit"]["author"]["date"]
-                if commit_date.startswith(str(year)):
+                if (
+                    commit_date.startswith(str(year))
+                    and commit_date[:10] <= end_date.isoformat()
+                ):
                     commit_node_ids.append(commit["node_id"])
 
         additions = 0

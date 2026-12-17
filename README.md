@@ -1,8 +1,8 @@
 # GitHub Wrapped
 
-A small Python app that builds a year-scoped GitHub activity report and prints
-it as readable JSON. API requests are handled by `GitHubREST`; `Wrapped`
-calculates and formats the report.
+A small Python app that builds a year-scoped GitHub activity report and writes
+a profile-README-friendly Markdown summary. API requests are handled by
+`GitHubREST`; `Wrapped` calculates, compares, and formats the report.
 
 ## Run
 
@@ -15,8 +15,18 @@ $env:WRAPPED_TOKEN = "your-token"
 python main.py
 ```
 
-The report defaults to the current year. To select a different year, call
+The report defaults to the current year and writes `github-wrapped.md`. To
+choose a year or output file:
+
+```powershell
+python main.py --year 2026 --output github-wrapped.md
+```
+
+Copy the generated Markdown into the top of your GitHub profile README. The
+generator writes a separate file and does not overwrite your README. The
+structured report is also available from
 `Wrapped(github, "your-github-login").generate(year=2026)`.
+The language section includes a GitHub-rendered Mermaid pie chart.
 
 The token should have read access to the profile and repositories you want
 included. Accessible private and organization repositories are included when
@@ -25,8 +35,14 @@ be required.
 
 ## Report data
 
-- Contributions, calendar, streaks, and commit line totals are filtered to the
-  selected calendar year.
+- Contributions, calendar, streaks, averages, and commit line totals are
+  filtered to the selected period. For the current year, the period ends today;
+  future dates are excluded. Future years are rejected.
+- Year-over-year metrics compare the selected period to the same dates in the
+  previous year. For example, a current-year report through June 15 compares
+  against January 1–June 15 of the previous year, not that entire year.
+- Percent change is omitted when the previous value was zero and the current
+  value is nonzero; the Markdown report labels that result as new.
 - `repositories.created_in_year` contains only repositories created that year.
   Accessible repository totals and organization names describe the current
   repositories visible to the token.
