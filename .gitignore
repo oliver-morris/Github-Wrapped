@@ -3,6 +3,7 @@ __pycache__/
 *.py[codz]
 *$py.class
 main.py
+test_wrapped.py
 
 # C extensions
 *.so
